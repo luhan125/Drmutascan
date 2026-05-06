@@ -28,6 +28,6 @@ requirements:
     - openjdk
 
 about:
-  home: https://github.com/yourusername/Drmutascan
+  home: https://github.com/luhan125/Drmutascan
   license: MIT
   summary: "Drmutascan - 病原微生物耐药基因突变分析软件"
