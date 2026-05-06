@@ -1,0 +1,159 @@
+#!/bin/bash
+
+# DRMutaScan - Drug Resistance Mutation Scanner
+# Version 1.0.0
+# Detects SNPs, indels, and large deletions in assembled pathogen genomes.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export DRMUTASCAN_HOME="$(dirname "$SCRIPT_DIR")"
+
+# Help function
+show_help() {
+    cat << 'EOF'
+DRMutaScan - Drug Resistance Mutation Scanner
+==============================================
+
+DESCRIPTION
+    DRMutaScan detects resistance-associated mutations (SNPs, short indels,
+    and large deletions) directly from assembled genome FASTA files. It takes
+    a directory of reference resistance gene sequences and a directory of
+    assembled genomes, then produces a comprehensive mutation report.
+
+USAGE
+    DRMutaScan <GENOME_DIR> <GENE_DIR> <OUT_DIR>
+    DRMutaScan -h | --help
+
+ARGUMENTS
+    GENOME_DIR    Directory containing assembled genome FASTA files
+                  (e.g., sample1.fasta, sample2.fasta). The basename
+                  (without extension) will be used as sample ID.
+    GENE_DIR      Directory containing reference resistance gene FASTA files
+                  (e.g., nfxB.fasta, oprD.fasta). Each file should contain
+                  a single gene sequence.
+    OUT_DIR       Output directory where all results will be stored.
+
+OPTIONS
+    -h, --help    Show this help message and exit.
+
+DEPENDENCIES
+    The following tools must be available in PATH:
+      - BLAST+ (makeblastdb, blastn)
+      - SAMtools (>= 1.13)   # Important: older versions may cause errors
+      - BEDTools (bedtools)
+      - LAST (lastdb, lastal, maf-convert)
+      - Picard (picard.jar, called via 'picard' command)
+      - Java (OpenJDK)
+      - Python 3.8+ with packages: biopython, pandas, numpy
+
+INSTALLATION (recommended using Conda)
+    # Add required channels
+    conda config --add channels bioconda
+    conda config --add channels conda-forge
+
+    # Create and activate environment
+    conda create -n drmutascan_env -c bioconda -c conda-forge drmutascan
+    conda activate drmutascan_env
+
+    # Alternatively, install from a personal channel
+    # conda install -c yourusername drmutascan
+
+    After installation, the 'DRMutaScan' command will be available.
+
+EXAMPLE
+    DRMutaScan /path/to/genomes /path/to/genes /path/to/output
+
+OUTPUT
+    The main result file is OUT_DIR/results/mutation_results.csv, a sample×gene
+    matrix with each cell containing mutation information in the format:
+      SNP(DNA|codon|AA, ...)ShortInsert(STR:...|infor:...)ShortDel(...)...
+
+    Other detailed outputs are stored in OUT_DIR/IDoc/ and per-gene subdirectories.
+
+NOTES
+    - Input FASTA sequences may be in lower case; they are automatically converted to upper case.
+    - Short tandem repeat (STR) regions may produce false indels with third‑generation sequencing.
+      The software includes flanking sequences (STR column) for manual inspection.
+    - Large deletions (>50 bp) are detected via BLAST alignment.
+
+CITATION
+    If you use DRMutaScan in your research, please cite:
+      Lu Han, Ning Su, Yuqiong Zhang, et al. DRMutaScan: a software for detecting
+      drug resistance gene mutations directly from assembled pathogen genomes.
+      [Journal name to be announced] 2026.
+
+CONTACT
+    For questions or bug reports, please contact: lwjsky1314@126.com
+    Project homepage: https://github.com/yourusername/Drmutascan
+
+EOF
+    exit 0
+}
+
+# Check for help option
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+    show_help
+fi
+
+# Check number of arguments
+if [ $# -ne 3 ]; then
+    echo "Error: Incorrect number of arguments."
+    echo "Usage: DRMutaScan <GENOME_DIR> <GENE_DIR> <OUT_DIR>"
+    echo "       DRMutaScan -h for help"
+    exit 1
+fi
+
+# Validate input directories
+GENOME_DIR="$1"
+GENE_DIR="$2"
+OUT_BASE="$3"
+
+if [ ! -d "$GENOME_DIR" ]; then
+    echo "Error: GENOME_DIR '$GENOME_DIR' does not exist or is not a directory."
+    exit 1
+fi
+
+if [ ! -d "$GENE_DIR" ]; then
+    echo "Error: GENE_DIR '$GENE_DIR' does not exist or is not a directory."
+    exit 1
+fi
+
+# Create output directories
+mkdir -p "$OUT_BASE/results" "$OUT_BASE/IDoc/Mpileup_SNP"
+
+# Copy reference genes to a temporary location under output directory
+cp -r "$GENE_DIR" "$OUT_BASE"
+GENE_TEP="$OUT_BASE/$(basename "$GENE_DIR")"
+
+# Convert reference sequences to uppercase (in-place)
+python "${SCRIPT_DIR}/convert_to_uppercase.py" -i "$GENE_TEP"
+
+# Main loop: process each reference gene against all genomes
+for gene_fasta in $(ls "$GENE_TEP" | grep -E '\.(fasta|fa|fna)$'); do
+    gene="${gene_fasta%%.*}"
+    mkdir -p "$OUT_BASE/$gene"
+
+    # Run the core mutation detection script
+    bash "${SCRIPT_DIR}/fasta_find_mutation.sh" "$GENOME_DIR" "$GENE_TEP/$gene_fasta" "$OUT_BASE/$gene"
+
+    # Copy results to the consolidated IDoc folder
+    cp "$OUT_BASE/$gene/results/results/${gene}_results_SNP_indel.txt" "$OUT_BASE/IDoc/" 2>/dev/null || true
+    cp "$OUT_BASE/$gene/results/results/"*.mpileup_SNP.txt "$OUT_BASE/IDoc/Mpileup_SNP/" 2>/dev/null || true
+done
+
+# Generate sample list from genome directory
+for genome_fasta in $(ls "$GENOME_DIR" | grep -E '\.(fasta|fa|fna)$'); do
+    sample="${genome_fasta%%.*}"
+    echo "$sample" >> "$OUT_BASE/sample_infor.txt"
+done
+
+# Integrate results into final mutation matrix
+python "${SCRIPT_DIR}/integrate.py" -i "$OUT_BASE/IDoc" -s "$OUT_BASE/sample_infor.txt" -o "$OUT_BASE/results"
+
+# Optional per-gene frequency tables (commented by default)
+# python "${SCRIPT_DIR}/integrate_PerGene.py" -i "$OUT_BASE/IDoc" -s "$OUT_BASE/sample_infor.txt" -o "$OUT_BASE/results"
+
+# Clean up temporary copy of reference genes
+rm -rf "$GENE_TEP"
+
+echo "All done. Results are in $OUT_BASE/results"
+
