@@ -8,6 +8,7 @@ author:LuHan
 import argparse
 import pandas as pd
 import os
+import re
 
 # 定义列名（与输入文件表头一致）
 COL_SAMPLE = "mutation_gene"
@@ -38,25 +39,36 @@ def read_sample_list(sample_file):
 
 def build_snp_str(dna_str, codon_str, aa_str):
     """
-    根据DNA、codon、AA的字符串（可能含逗号分隔的多突变）构建新格式SNP字符串
-    例如: dna="G52T,C228T", codon="GTC18TTC,TGC76TGT", aa="V18F,"
-    返回: "SNP(G52T|GTC18TTC|V18F,C228T|TGC76TGT|)"
+    根据DNA、codon、AA的字符串（可能含逗号分隔的多突变）构建新格式SNP字符串。
+    AA 列可能是“只含错义”的紧凑列表（同义事件不占位），因此这里按密码子序号
+    将 AA 标签重新对齐到对应的 DNA/codon 事件，避免标签错位。
+    例如: dna="C243T,G2868T", codon="TGC81TGT,GAG956GAT", aa="E956D"
+    返回: "SNP(C243T|TGC81TGT|,G2868T|GAG956GAT|E956D)"
     """
-    # 分割成列表，去除空字符串但保留位置（用None占位）
     dna_list = [x.strip() for x in dna_str.split(',')] if dna_str and dna_str != 'nan' else []
     codon_list = [x.strip() for x in codon_str.split(',')] if codon_str and codon_str != 'nan' else []
     aa_list = [x.strip() for x in aa_str.split(',')] if aa_str and aa_str != 'nan' else []
 
-    # 取最大长度
-    max_len = max(len(dna_list), len(codon_list), len(aa_list))
-    # 补齐到相同长度，缺失的用空字符串
+    # 以 DNA/codon 事件数为准（两者本就按位置对齐）
+    max_len = max(len(dna_list), len(codon_list))
     dna_list += [''] * (max_len - len(dna_list))
     codon_list += [''] * (max_len - len(codon_list))
-    aa_list += [''] * (max_len - len(aa_list))
 
-    # 生成每组 "DNA|codon|AA"
-    groups = [f"{d}|{c}|{a}" for d, c, a in zip(dna_list, codon_list, aa_list)]
-    # 用逗号连接
+    # 建立 密码子序号 -> AA 标签 的映射（AA 标签内含序号，如 E956D、_225R）
+    aa_by_num = {}
+    for a in aa_list:
+        m = re.search(r'(\d+)', a)
+        if m:
+            aa_by_num[int(m.group(1))] = a
+
+    # 按每个 codon 事件的序号取回对应 AA；同义事件取不到，留空
+    aligned_aa = []
+    for c in codon_list:
+        m = re.search(r'(\d+)', c)
+        cn = int(m.group(1)) if m else None
+        aligned_aa.append(aa_by_num.get(cn, ''))
+
+    groups = [f"{d}|{c}|{a}" for d, c, a in zip(dna_list, codon_list, aligned_aa)]
     return "SNP(" + ",".join(groups) + ")"
 
 def integrate_matrix(input_file_path, sample_list, output_result_path):

@@ -40,8 +40,7 @@ class ReferenceFasta(object):
                 if line == '':
                     continue
                 if line.startswith('>'):
-                    read_name = line.lstrip('>')
-                    read_name_dict = re.sub('\..*', '', read_name)
+                    read_name = line.lstrip('>').split()[0]
                     '''把>标签行整理成bed文件中read标签的格式(比如fasta文件中>标签行：'gi|41406098|ref|NC_002944.2| Mycobacterium avium subsp. paratuberculosis K-10, complete sequence'（ncbi标准格式）；bed文件中第一列read标签：如NC_002944.2（只需其中一部分）)，运用自己构建的正则表达提取。例句只提取第一个空格前的'''
                     self.ref_fa_dict[read_name] = ''
                 else:
@@ -481,4 +480,3 @@ if __name__ == '__main__':
     input_fasta = args.input_fasta
     sample_output_path = args.output_sample_path
     SGA_001_result = run_SGA_001_module(input_mpileup, input_fasta, sample_output_path)
-    

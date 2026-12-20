@@ -1,4 +1,8 @@
-DRMutaScanDRMutaScan is a bioinformatics software for detecting drug resistance gene mutations directly from assembled pathogen genome FASTA files. It identifies SNPs, short indels, and large deletions (>50 bp), and automatically reports codon and amino acid changes. The tool is designed to work with assembled genomes (no raw reads required), making it ideal for mining the vast amount of publicly available assembled genome data.
+# DRMutaScan
+
+**Version 1.2.1**
+
+DRMutaScan is a bioinformatics software for detecting drug resistance gene mutations directly from assembled pathogen genome FASTA files. It identifies SNPs, short indels, and large deletions (>50 bp), and automatically reports codon and amino acid changes. The tool is designed to work with assembled genomes (no raw reads required), making it ideal for mining the vast amount of publicly available assembled genome data.
 Features
     Direct input: works with assembled genome FASTA files – no raw sequencing reads needed.
     Batch processing: analyze multiple samples and multiple resistance genes simultaneously.
@@ -19,9 +23,18 @@ Then install the package:
 conda create -n drmutascan drmutascan
 conda activate drmutascan
 
+Docker installation
+    Build from source:
+    git clone https://github.com/luhan125/Drmutascan.git
+    cd Drmutascan
+    docker build -t drmutascan:1.2.1 .
+    Run:
+    docker run --rm -v /path/genomes:/data/genomes -v /path/genes:/data/genes -v /path/out:/data/out \
+        drmutascan:1.2.1 /data/genomes /data/genes /data/out
+
 Source installation (advanced)
     Clone the repository:
-    git clone https://github.com/yourusername/Drmutascan.git
+    git clone https://github.com/luhan125/Drmutascan.git
     cd Drmutascan
     Install required dependencies:
         BLAST
@@ -83,7 +96,7 @@ The Conda installation automatically resolves all dependencies.
 MIT License
 Contact & Support
 
-    Issue tracker: https://github.com/yourusername/Drmutascan/issues
+    Issue tracker: https://github.com/luhan125/Drmutascan/issues
 
     Email: luhan8521@126.com
 
